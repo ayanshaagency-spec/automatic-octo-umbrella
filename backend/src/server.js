@@ -32,7 +32,7 @@ const parseRawBody=(req,done)=>{let body='';let bytes=0;let finished=false;req.s
 const getAuthToken=(req)=>{const header=req.headers.authorization||'';return header.startsWith('Bearer ')?header.slice(7):null;};
 const requireAdmin=(req,res)=>{const payload=verifyRoleToken(getAuthToken(req),'admin');if(!payload){send(res,401,{error:'Admin authentication required'},req);return null;}return payload;};
 const requireAuth=(req,res)=>{const payload=verifyToken(getAuthToken(req));if(!payload){send(res,401,{error:'Authentication required'},req);return null;}return payload;};
-const server=http.createServer(async(req,res)=>{
+const handler=async(req,res)=>{
   if(req.method==='OPTIONS') return send(res,204,{},req);
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   // Serve only the existing, fixed admin entry point. No user-controlled file path is accepted.
@@ -147,6 +147,10 @@ const server=http.createServer(async(req,res)=>{
   if(url.pathname==='/api/payments/webhook'&&req.method==='POST')return parseRawBody(req,async(err,rawBody)=>{if(err)return send(res,400,{error:'Unable to read webhook body'},req);const signature=req.headers['x-payment-signature'];if(!getWebhookSecret())return send(res,503,{error:'Payment webhook is not configured'},req);if(!verifyWebhookSignature(rawBody,signature))return send(res,401,{error:'Invalid webhook signature'},req);try{const parsed=parseWebhookEvent(rawBody);const normalized=normalizeRazorpayEvent(parsed);const result=await processRazorpayWebhook(normalized);if(result===null)return send(res,503,{error:'DATABASE_URL not configured'},req);if(result.duplicate)return send(res,200,{ok:true,duplicate:true},req);return send(res,200,{ok:true,payment:result.payment},req);}catch(e){if(e.statusCode)return send(res,e.statusCode,{error:e.message},req);return send(res,503,{error:'Unable to process payment webhook'},req);}});
   const paymentStatusMatch=url.pathname.match(/^\/api\/payments\/(\d+)\/status$/);
   if(paymentStatusMatch&&req.method==='PATCH')return parseBody(req,async(err,data)=>{if(err)return send(res,400,{error:'Invalid JSON'},req);if(!isAuthorizedPaymentStatusUpdate(req.headers))return send(res,403,{error:'Payment status update is restricted'},req);try{const saved=await updatePaymentStatus(Number(paymentStatusMatch[1]),data.status,data.providerPaymentId);if(saved)return send(res,200,saved,req);return send(res,503,{error:'DATABASE_URL not configured'},req);}catch(e){if(e.statusCode)return send(res,e.statusCode,{error:e.message},req);return send(res,503,{error:'Unable to update payment status'},req);}});
-  send(res,404,{error:'Not found'},req);
-});
-server.listen(PORT,()=>console.log(`Ayansha API running on ${PORT}`));
+  send(res,404,{error:'Not found'},req);};
+
+// Export the same request handler for Vercel while preserving the existing local Node server.
+if (require.main === module) {
+  http.createServer(handler).listen(PORT, () => console.log(`Ayansha API running on ${PORT}`));
+}
+module.exports = handler;
