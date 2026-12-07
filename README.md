@@ -24,6 +24,10 @@ npm start
 
 Database migrations are run with `npm run db:migrate`. Configure connection strings and provider credentials through the local environment or a secret manager. Never commit secrets or real patient data.
 
+## Supabase staging integration
+
+The existing backend uses PostgreSQL through `DATABASE_URL`, so Supabase Postgres can be the managed database without replacing the existing API or panels. Follow [the Supabase staging integration guide](docs/SUPABASE_STAGING_INTEGRATION.md) before configuring a project or applying schema changes. Do not run the legacy migration runner against a populated Supabase database until its current schema and migration history have been reviewed.
+
 ## CI verification
 
 The `Backend Tests` workflow runs on pushes and pull requests targeting `recovery/backend-postgres-safe-fixes`. It provisions a fresh, isolated PostgreSQL 16 service inside the GitHub Actions runner, loads the checked-in schema, applies migrations, and runs the backend test suite. The CI database is ephemeral and is not connected to Railway or any production database.
