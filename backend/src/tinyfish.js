@@ -3,7 +3,7 @@
 const API_URL = 'https://agent.tinyfish.ai/v1/automation/run';
 const MAX_GOAL_LENGTH = 1200;
 const MAX_RESPONSE_BYTES = 32 * 1024;
-const BLOCKED_GOAL_TERMS = /\\b(patient|patient record|medical record|health record|medical history|symptom|diagnos(?:is|e)|prescription|medication|treatment|appointment|lab result|insurance claim|date of birth|aadhaar|pan number)\\b/i;
+const BLOCKED_GOAL_TERMS = /\b(patient|patient record|medical record|health record|medical history|symptom|diagnos(?:is|e)|prescription|medication|treatment|appointment|lab result|insurance claim|date of birth|aadhaar|pan number)\b/i;
 const BLOCKED_URL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '0.0.0.0']);
 
 class TinyFishError extends Error {
@@ -30,8 +30,8 @@ function validateTinyFishInput({ url, goal }, env = process.env) {
   if (target.protocol !== 'https:' || target.username || target.password || target.port) {
     throw new TinyFishError('Target URL must use HTTPS without embedded credentials or custom ports', 422);
   }
-  const host = target.hostname.toLowerCase().replace(/\\.$/, '');
-  if (!host || BLOCKED_URL_HOSTS.has(host) || /^\\d{1,3}(\\.\\d{1,3}){3}$/.test(host) || host.includes(':')) {
+  const host = target.hostname.toLowerCase().replace(/\.$/, '');
+  if (!host || BLOCKED_URL_HOSTS.has(host) || /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(':')) {
     throw new TinyFishError('Private, local and IP-literal targets are not allowed', 422);
   }
   const allowed = getAllowedHosts(env);
@@ -44,7 +44,7 @@ function validateTinyFishInput({ url, goal }, env = process.env) {
   if (BLOCKED_GOAL_TERMS.test(goal)) {
     throw new TinyFishError('Healthcare or patient-related information cannot be sent to TinyFish', 422);
   }
-  if (/\\b\\+?\\d[\\d\\s().-]{8,}\\d\\b/.test(goal) || /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i.test(goal)) {
+  if (/\b\+?\d[\d\s().-]{8,}\d\b/.test(goal) || /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(goal)) {
     throw new TinyFishError('Personal contact details cannot be sent to TinyFish', 422);
   }
   return { url: target.toString(), goal: goal.trim() };
