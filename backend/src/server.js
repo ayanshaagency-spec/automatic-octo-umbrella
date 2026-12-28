@@ -22,6 +22,7 @@ const { handlePharmacyRoute } = require('./pharmacy_routes');
 const { handleInsuranceRoute } = require('./insurance_routes');
 const { getIntegrationReadiness } = require('./integration_readiness');
 const { consumeAuthRateLimit, getTrustedClientIp } = require('./auth_rate_limit');
+const { getTinyFishStatus, runTinyFishAutomation, TinyFishError } = require('./tinyfish');
 
 const configuredOrigins = (process.env.CORS_ALLOWED_ORIGINS || '').split(',').map(v => v.trim()).filter(Boolean);
 const isAllowedOrigin = origin => !origin || configuredOrigins.includes(origin) || (['development','test'].includes(process.env.NODE_ENV) && (configuredOrigins.includes('*') || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)));
@@ -108,6 +109,22 @@ const server=http.createServer(async(req,res)=>{
       res.writeHead(200,{'Content-Type':types[ext]||'application/octet-stream'}); return fs.createReadStream(file).pipe(res);
     }
   }
+  if(url.pathname==='/api/admin/tinyfish/status'&&req.method==='GET'){
+    const admin=requireAdmin(req,res);if(!admin)return;
+    return send(res,200,getTinyFishStatus(),req);
+  }
+  if(url.pathname==='/api/admin/tinyfish/run'&&req.method==='POST')return parseBody(req,async(err,data)=>{
+    const admin=requireAdmin(req,res);if(!admin)return;
+    if(err)return send(res,400,{error:'Invalid JSON'},req);
+    if(!await enforceAuthRateLimit(req,res,'tinyfish:admin',String(admin.sub),5))return;
+    try{
+      const result=await runTinyFishAutomation({url:data.url,goal:data.goal});
+      return send(res,200,result,req);
+    }catch(error){
+      if(error instanceof TinyFishError)return send(res,error.statusCode,{error:error.message},req);
+      return send(res,502,{error:'TinyFish automation failed'},req);
+    }
+  });
   if(url.pathname==='/api/ai/status'&&req.method==='GET')return send(res,200,getAiStatus(),req);
   if(url.pathname==='/api/ai/symptom-guidance'&&req.method==='POST')return parseBody(req,async(err,data)=>{if(err)return send(res,400,{error:'Invalid JSON'},req);if(!data.symptoms||typeof data.symptoms!=='string')return send(res,422,{error:'symptoms is required'},req);try{const result=await generateSymptomGuidance(data.symptoms);return send(res,result.configured?200:503,result,req);}catch(e){return send(res,502,{error:'AI provider request failed'},req);}});
   if(url.pathname==='/api/notifications/whatsapp/status'&&req.method==='GET')return send(res,200,whatsappStatus(),req);
